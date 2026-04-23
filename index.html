@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>浮沉条件：民中教学用 朱高俊 | Buoyancy & Density</title>
+    <style>
+        :root {
+            --bg-color: #f0f4f8;
+            --container-bg: #ffffff;
+            --water-color: rgba(64, 158, 255, 0.3);
+            --water-line: #409eff;
+            --gravity-color: #ff6b6b;
+            --buoyancy-color: #4ecdc4;
+            --text-primary: #2c3e50;
+            --accent-color: #a8dadc;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', 'PingFang SC', sans-serif; }
+
+        body {
+            background-color: var(--bg-color);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+            color: var(--text-primary);
+        }
+
+        #app-container {
+            position: relative;
+            width: 900px;
+            height: 600px;
+            background: var(--container-bg);
+            border-radius: 24px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            border: 8px solid white;
+        }
+
+        /* 画布区域 */
+        #viewport {
+            flex: 1;
+            position: relative;
+            background: linear-gradient(180deg, #ffffff 0%, #e6f3ff 100%);
+            overflow: hidden;
+            cursor: grab;
+        }
+
+        /* 水箱 */
+        .water-tank {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            height: 70%;
+            background: var(--water-color);
+            border-top: 3px solid var(--water-line);
+            transition: all 0.5s ease;
+        }
+
+        /* 物理物体 */
+        #object {
+            position: absolute;
+            width: 80px;
+            height: 80px;
+            background: #f1c40f;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+            touch-action: none;
+        }
+
+        /* 箭头系统 */
+        .arrow {
+            position: absolute;
+            width: 4px;
+            left: 50%;
+            transform: translateX(-50%);
+            pointer-events: none;
+            transition: height 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .arrow::after {
+            content: '';
+            position: absolute;
+            left: 50%;
+            transform: translateX(-50%);
+            border-left: 8px solid transparent;
+            border-right: 8px solid transparent;
+        }
+
+        .arrow-gravity {
+            bottom: auto;
+            top: 50%;
+            background: var(--gravity-color);
+        }
+        .arrow-gravity::after {
+            bottom: -10px;
+            border-top: 12px solid var(--gravity-color);
+        }
+
+        .arrow-buoyancy {
+            top: auto;
+            bottom: 50%;
+            background: var(--buoyancy-color);
+        }
+        .arrow-buoyancy::after {
+            top: -10px;
+            border-bottom: 12px solid var(--buoyancy-color);
+        }
+
+        .label {
+            position: absolute;
+            font-size: 14px;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+
+        /* 字幕系统 */
+        #subtitle-container {
+            height: 100px;
+            background: rgba(44, 62, 80, 0.9);
+            color: white;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 0 40px;
+            text-align: center;
+            z-index: 100;
+        }
+
+        #sub-zh { font-size: 1.2rem; margin-bottom: 4px; color: #fff; }
+        #sub-en { font-size: 0.9rem; color: #bdc3c7; font-style: italic; }
+
+        /* 控制面板 */
+        #controls {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(255,255,255,0.8);
+            backdrop-filter: blur(10px);
+            padding: 15px;
+            border-radius: 15px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            z-index: 1000;
+        }
+
+        .control-item { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+        input[type="range"] { width: 100px; accent-color: var(--water-line); }
+
+        /* 装饰元素 */
+        .bubble {
+            position: absolute;
+            background: rgba(255,255,255,0.4);
+            border-radius: 50%;
+            pointer-events: none;
+            animation: rise 4s infinite ease-in;
+        }
+
+        @keyframes rise {
+            0% { transform: translateY(0) scale(1); opacity: 0; }
+            50% { opacity: 0.6; }
+            100% { transform: translateY(-400px) scale(1.5); opacity: 0; }
+        }
+
+        .status-badge {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            padding: 8px 16px;
+            background: white;
+            border-radius: 30px;
+            font-weight: bold;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .dot { width: 10px; height: 10px; border-radius: 50%; background: #ccc; }
+    </style>
+</head>
+<body>
+
+<div id="app-container">
+    <div id="viewport">
+        <!-- 状态指示 -->
+        <div class="status-badge">
+            <div id="status-dot" class="dot"></div>
+            <span id="status-text">准备中...</span>
+        </div>
+
+        <!-- 水箱 -->
+        <div class="water-tank" id="water"></div>
+
+        <!-- 物体 -->
+        <div id="object">
+            <div id="g-arrow" class="arrow arrow-gravity">
+                <span class="label" style="top: 100%; left: 10px; color: var(--gravity-color);">G</span>
+            </div>
+            <div id="f-arrow" class="arrow arrow-buoyancy">
+                <span class="label" style="bottom: 100%; left: 10px; color: var(--buoyancy-color);">F<sub>浮</sub></span>
+            </div>
+        </div>
+
+        <!-- 控制器 -->
+        <div id="controls">
+            <div class="control-item">
+                <span>朱高俊制作 物体密度 (ρ物):</span>
+                <input type="range" id="density-obj" min="0.5" max="2" step="0.1" value="1.2">
+            </div>
+            <div class="control-item">
+                <span style="color: #7f8c8d; font-size: 11px;">手动调节以观察不同物理状态</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 字幕区域 -->
+    <div id="subtitle-container">
+        <div id="sub-zh">欢迎来到物理实验室，今天我们来探究物体的浮沉条件。</div>
+        <div id="sub-en">Welcome to the physics lab. Today we explore the conditions of floating and sinking.</div>
+    </div>
+</div>
+
+<script>
+    const obj = document.getElementById('object');
+    const water = document.getElementById('water');
+    const viewport = document.getElementById('viewport');
+    const subZh = document.getElementById('sub-zh');
+    const subEn = document.getElementById('sub-en');
+    const gArrow = document.getElementById('g-arrow');
+    const fArrow = document.getElementById('f-arrow');
+    const densityInput = document.getElementById('density-obj');
+    const statusText = document.getElementById('status-text');
+    const statusDot = document.getElementById('status-dot');
+
+    // 物理参数
+    let state = {
+        y: 50,
+        velocity: 0,
+        densityObj: 1.2,
+        densityLiquid: 1.0,
+        isDragging: false,
+        gravity: 0.15,
+        targetDensity: 1.2
+    };
+
+    // 剧本流程
+    const script = [
+        { zh: "浸没在液体中的物体，受到向下的重力和向上的浮力。", en: "An object immersed in liquid experiences downward gravity and upward buoyancy.", density: 1.2, time: 4000 },
+        { zh: "当重力大于浮力时，物体会下沉。此时 ρ物 > ρ液。", en: "When gravity exceeds buoyancy, the object sinks. (ρ_obj > ρ_liq)", density: 1.8, time: 4000 },
+        { zh: "当下沉到容器底部，支持力与浮力共同平衡重力。", en: "At the bottom, support force and buoyancy together balance gravity.", density: 1.8, time: 3000 },
+        { zh: "现在，我们减小物体密度。看！当浮力大于重力，物体上浮。", en: "Now, let's decrease the density. Look! When buoyancy exceeds gravity, it rises.", density: 0.4, time: 4000 },
+        { zh: "最后，物体漂浮在水面，浮力减小到等于重力。", en: "Finally, it floats on the surface; buoyancy decreases to equal gravity.", density: 0.4, time: 4000 },
+        { zh: "最特殊的情况：当密度完全相等，物体可以悬浮在水中任何位置。", en: "The special case: when densities are equal, the object suspends at any depth.", density: 1.0, time: 5000 },
+        { zh: "现在，你可以尝试在右上角手动调节密度，或者拖拽物体。", en: "Now, you can manually adjust the density or drag the object.", density: 1.0, time: 5000 }
+    ];
+
+    let scriptIndex = 0;
+
+    function playScript() {
+        if (scriptIndex < script.length) {
+            const current = script[scriptIndex];
+            subZh.innerText = current.zh;
+            subEn.innerText = current.en;
+            state.targetDensity = current.density;
+            densityInput.value = current.density;
+            
+            setTimeout(() => {
+                scriptIndex++;
+                playScript();
+            }, current.time);
+        }
+    }
+
+    // 初始化背景气泡
+    function createBubbles() {
+        for(let i=0; i<15; i++) {
+            const b = document.createElement('div');
+            b.className = 'bubble';
+            b.style.left = Math.random() * 100 + '%';
+            b.style.width = b.style.height = (Math.random() * 10 + 5) + 'px';
+            b.style.bottom = '-20px';
+            b.style.animationDelay = Math.random() * 5 + 's';
+            viewport.appendChild(b);
+        }
+    }
+
+    // 核心物理循环
+    function update() {
+        const waterTop = viewport.offsetHeight * 0.3;
+        const objHeight = 80;
+        const containerHeight = viewport.offsetHeight;
+
+        // 平滑更新密度
+        state.densityObj += (state.targetDensity - state.densityObj) * 0.05;
+
+        if (!state.isDragging) {
+            // 计算浸入深度比例 (0 to 1)
+            let immersion = 0;
+            const objTop = state.y;
+            const objBottom = state.y + objHeight;
+
+            if (objBottom > waterTop) {
+                immersion = (Math.min(objBottom, containerHeight) - Math.max(objTop, waterTop)) / objHeight;
+            }
+            immersion = Math.max(0, Math.min(1, immersion));
+
+            // 计算力
+            const F_gravity = state.densityObj * 50; 
+            const F_buoyancy = state.densityLiquid * 50 * immersion;
+            
+            // 箭头长度更新
+            gArrow.style.height = F_gravity + 'px';
+            fArrow.style.height = F_buoyancy + 'px';
+
+            // 加速度
+            const acceleration = (F_gravity - F_buoyancy) * 0.01;
+            state.velocity += acceleration;
+            state.velocity *= 0.95; // 阻尼
+            state.y += state.velocity;
+
+            // 边界处理
+            if (state.y + objHeight > containerHeight) {
+                state.y = containerHeight - objHeight;
+                state.velocity = 0;
+            }
+            if (state.y < 0) {
+                state.y = 0;
+                state.velocity = 0;
+            }
+
+            // 更新状态标签
+            updateStatus(F_gravity, F_buoyancy, immersion);
+        }
+
+        obj.style.top = state.y + 'px';
+        obj.style.left = (viewport.offsetWidth/2 - 40) + 'px';
+
+        requestAnimationFrame(update);
+    }
+
+    function updateStatus(G, F, immersion) {
+        if (state.isDragging) {
+            statusText.innerText = "手动操作中...";
+            statusDot.style.backgroundColor = "#f1c40f";
+            return;
+        }
+
+        const diff = G - F;
+        if (Math.abs(diff) < 0.1) {
+            if (immersion < 0.98) {
+                statusText.innerText = "状态: 漂浮 (Floating)";
+                statusDot.style.backgroundColor = "#2ecc71";
+            } else {
+                statusText.innerText = "状态: 悬浮 (Suspended)";
+                statusDot.style.backgroundColor = "#3498db";
+            }
+        } else if (diff > 0.1) {
+            if (state.y + 80 >= viewport.offsetHeight - 2) {
+                statusText.innerText = "状态: 沉底 (Sunk)";
+                statusDot.style.backgroundColor = "#95a5a6";
+            } else {
+                statusText.innerText = "状态: 下沉 (Sinking)";
+                statusDot.style.backgroundColor = "#e74c3c";
+            }
+        } else {
+            statusText.innerText = "状态: 上浮 (Rising)";
+            statusDot.style.backgroundColor = "#f39c12";
+        }
+    }
+
+    // 交互事件
+    obj.onmousedown = (e) => {
+        state.isDragging = true;
+        obj.style.cursor = 'grabbing';
+    };
+
+    window.onmousemove = (e) => {
+        if (state.isDragging) {
+            const rect = viewport.getBoundingClientRect();
+            state.y = e.clientY - rect.top - 40;
+            state.velocity = 0;
+        }
+    };
+
+    window.onmouseup = () => {
+        state.isDragging = false;
+        obj.style.cursor = 'grab';
+    };
+
+    densityInput.oninput = (e) => {
+        state.targetDensity = parseFloat(e.target.value);
+    };
+
+    // 启动
+    createBubbles();
+    playScript();
+    update();
+
+</script>
+</body>
+</html>
